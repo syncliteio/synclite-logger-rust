@@ -55,6 +55,14 @@ fn segment_count(segment_dir: &Path) -> usize {
 }
 
 #[test]
+fn default_log_flush_batch_size_matches_java() {
+    let dir = tempdir().unwrap();
+    let cfg = SqliteDeviceConfig::new(dir.path().join("user.db"), dir.path().join("stage"));
+
+    assert_eq!(cfg.log_segment_flush_batch_size, 1_000_000);
+}
+
+#[test]
 fn count_threshold_rotates_on_commit_boundary() {
     let dir = tempdir().unwrap();
     let mut cfg = SqliteDeviceConfig::new(dir.path().join("user.db"), dir.path().join("stage"));

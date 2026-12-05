@@ -23,8 +23,8 @@ use logger_core::{
 };
 use logger_db_traits::{ColumnInfo, DbDevice, ExecutionResult, Row, TxnLogRuntime, Value};
 use logger_log::{
-    recovery, scan_segment_dir, LogSegmentWriter, DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE,
-    DEFAULT_LOG_SEGMENT_PAGE_SIZE,
+    next_log_segment_page_size, recovery, scan_segment_dir, LogSegmentWriter,
+    DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE, DEFAULT_LOG_SEGMENT_PAGE_SIZE,
 };
 use rusqlite::Connection as SqliteConnection;
 
@@ -57,6 +57,8 @@ pub struct DuckDbDeviceConfig {
     pub on_active_segment_changed: Option<ActiveSegmentCallback>,
     /// SQLite page size for generated log-segment files.
     pub log_segment_page_size: u32,
+    /// Adapt page size for newly-created segments based on the completed segment's row count.
+    pub adaptive_log_segment_page_size: bool,
     /// Number of log rows to buffer in segment transaction before COMMIT.
     pub log_segment_flush_batch_size: u64,
     /// Java-compatible device mode.
@@ -87,6 +89,7 @@ impl DuckDbDeviceConfig {
             on_segment_ready: None,
             on_active_segment_changed: None,
             log_segment_page_size: DEFAULT_LOG_SEGMENT_PAGE_SIZE,
+            adaptive_log_segment_page_size: true,
             log_segment_flush_batch_size: DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE,
             device_type: DeviceType::DUCKDB,
             max_inlined_log_args: 16,
@@ -110,6 +113,10 @@ impl std::fmt::Debug for DuckDbDeviceConfig {
                 &self.on_active_segment_changed.is_some(),
             )
             .field("log_segment_page_size", &self.log_segment_page_size)
+            .field(
+                "adaptive_log_segment_page_size",
+                &self.adaptive_log_segment_page_size,
+            )
             .field(
                 "log_segment_flush_batch_size",
                 &self.log_segment_flush_batch_size,
@@ -379,10 +386,15 @@ impl DuckDbDevice {
         // then persist the new sequence (same order as the SQLite device).
         let next_seq = SegmentSequence(self.current_segment_seq.0 + 1);
         let (next_seq, skipped) = recovery::claim_segment_slot(&self.cfg.segment_dir, next_seq)?;
+        let next_page_size = next_log_segment_page_size(
+            self.cfg.log_segment_page_size,
+            self.cfg.adaptive_log_segment_page_size,
+            self.next_change_number,
+        );
         self.log.finalize()?;
         let new_log = LogSegmentWriter::create_with_page_size_and_flush_batch(
             segment_path(&self.cfg, next_seq),
-            self.cfg.log_segment_page_size,
+            next_page_size,
             self.cfg.log_segment_flush_batch_size,
         )?;
         // Drop the finalized writer before notifying the shipper.

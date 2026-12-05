@@ -130,11 +130,48 @@ pub const LOG_SEGMENT_SHIPPING_FREQUENCY_MS_KEY: &str = "log-segment-shipping-fr
 /// Java default for `logSegmentPageSize`.
 pub const DEFAULT_LOG_SEGMENT_PAGE_SIZE: u32 = 512;
 /// Java default for `logSegmentFlushBatchSize`.
-pub const DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE: u64 = 10_000;
+pub const DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE: u64 = 1_000_000;
 /// Default polling frequency for segment shipping.
 pub const DEFAULT_LOG_SEGMENT_SHIPPING_FREQUENCY_MS: u64 = 1000;
 /// Java parity: device-name max length.
 pub const MAX_DEVICE_NAME_LEN: usize = 64;
+
+fn resolve_log_segment_page_size(cfg: &SyncLiteConfig) -> (u32, bool) {
+    let configured_page_size = cfg.log_segment_page_size.or_else(|| {
+        cfg.extra
+            .get(LOG_SEGMENT_PAGE_SIZE_KEY)
+            .and_then(|value| value.parse::<u32>().ok())
+    });
+    (
+        configured_page_size.unwrap_or(DEFAULT_LOG_SEGMENT_PAGE_SIZE),
+        configured_page_size.is_none(),
+    )
+}
+
+#[cfg(test)]
+mod log_segment_page_size_tests {
+    use super::*;
+
+    #[test]
+    fn omitted_page_size_uses_adaptive_default() {
+        assert_eq!(
+            resolve_log_segment_page_size(&SyncLiteConfig::default()),
+            (DEFAULT_LOG_SEGMENT_PAGE_SIZE, true)
+        );
+    }
+
+    #[test]
+    fn explicit_page_size_disables_adaptation() {
+        let mut cfg = SyncLiteConfig::default();
+        cfg.log_segment_page_size = Some(4096);
+        assert_eq!(resolve_log_segment_page_size(&cfg), (4096, false));
+
+        cfg.log_segment_page_size = None;
+        cfg.extra
+            .insert(LOG_SEGMENT_PAGE_SIZE_KEY.to_string(), "8192".to_string());
+        assert_eq!(resolve_log_segment_page_size(&cfg), (8192, false));
+    }
+}
 
 /// Derive an alphanumeric device name from a database path's file stem,
 /// stripping any non-alphanumeric characters. Falls back to `"device"`
@@ -1488,14 +1525,8 @@ impl Logger {
 
         // Open backend. Segments are written and restart-recovered in the
         // device home; resume_dir is only for shipping/consolidation.
-        let log_segment_page_size = cfg
-            .log_segment_page_size
-            .or_else(|| {
-                cfg.extra
-                    .get(LOG_SEGMENT_PAGE_SIZE_KEY)
-                    .and_then(|v| v.parse::<u32>().ok())
-            })
-            .unwrap_or(DEFAULT_LOG_SEGMENT_PAGE_SIZE);
+        let (log_segment_page_size, adaptive_log_segment_page_size) =
+            resolve_log_segment_page_size(&cfg);
         let log_segment_flush_batch_size = cfg
             .log_segment_flush_batch_size
             .unwrap_or(DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE);
@@ -1531,6 +1562,7 @@ impl Logger {
                 dcfg.on_segment_ready = Some(cb);
                 dcfg.on_active_segment_changed = Some(on_active_segment_changed);
                 dcfg.log_segment_page_size = log_segment_page_size;
+                dcfg.adaptive_log_segment_page_size = adaptive_log_segment_page_size;
                 dcfg.log_segment_flush_batch_size = log_segment_flush_batch_size;
                 dcfg.device_type = device_type;
                 dcfg.max_inlined_log_args = max_inlined_log_args;
@@ -1550,6 +1582,7 @@ impl Logger {
                 dcfg.on_segment_ready = Some(cb);
                 dcfg.on_active_segment_changed = Some(on_active_segment_changed);
                 dcfg.log_segment_page_size = log_segment_page_size;
+                dcfg.adaptive_log_segment_page_size = adaptive_log_segment_page_size;
                 dcfg.log_segment_flush_batch_size = log_segment_flush_batch_size;
                 dcfg.device_type = device_type;
                 dcfg.max_inlined_log_args = max_inlined_log_args;

@@ -36,8 +36,43 @@ use crate::status::LogSegmentStatus;
 const DEFAULT_INLINED_ARG_COLUMNS: u32 = 16;
 /// Java's default `logSegmentPageSize`.
 pub const DEFAULT_LOG_SEGMENT_PAGE_SIZE: u32 = 512;
-/// Java-typical flush cadence used to amortize fsync overhead.
-pub const DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE: u64 = 10_000;
+/// Java default flush batch size.
+pub const DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE: u64 = 1_000_000;
+/// Page size used for the next segment after a bulk segment in adaptive mode.
+pub const ADAPTIVE_LOG_SEGMENT_PAGE_SIZE: u32 = 16_384;
+/// Minimum completed-segment log-row count that promotes the next segment.
+pub const ADAPTIVE_LOG_SEGMENT_PROMOTION_RECORD_COUNT: u64 = 100_000;
+
+/// Select the page size for the next segment from the completed segment size.
+pub fn next_log_segment_page_size(
+    configured_page_size: u32,
+    adaptive: bool,
+    completed_segment_log_count: u64,
+) -> u32 {
+    if adaptive && completed_segment_log_count >= ADAPTIVE_LOG_SEGMENT_PROMOTION_RECORD_COUNT {
+        ADAPTIVE_LOG_SEGMENT_PAGE_SIZE
+    } else {
+        configured_page_size
+    }
+}
+
+#[cfg(test)]
+mod adaptive_page_size_tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_policy_promotes_bulk_segments_and_returns_to_base_for_sparse_segments() {
+        assert_eq!(next_log_segment_page_size(512, true, 99_999), 512);
+        assert_eq!(next_log_segment_page_size(512, true, 100_000), 16_384);
+        assert_eq!(next_log_segment_page_size(512, true, 1), 512);
+    }
+
+    #[test]
+    fn explicit_page_size_is_fixed() {
+        assert_eq!(next_log_segment_page_size(4096, false, 1), 4096);
+        assert_eq!(next_log_segment_page_size(4096, false, 1_000_000), 4096);
+    }
+}
 
 /// Single-segment, append-only writer.
 pub struct LogSegmentWriter {
