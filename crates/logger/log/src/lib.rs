@@ -27,6 +27,8 @@ mod status;
 
 pub use scan::{scan_segment_dir, ResumeState};
 pub use segment::{
-    LogSegmentWriter, DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE, DEFAULT_LOG_SEGMENT_PAGE_SIZE,
+    next_log_segment_page_size, LogSegmentWriter, ADAPTIVE_LOG_SEGMENT_PAGE_SIZE,
+    ADAPTIVE_LOG_SEGMENT_PROMOTION_RECORD_COUNT, DEFAULT_LOG_SEGMENT_FLUSH_BATCH_SIZE,
+    DEFAULT_LOG_SEGMENT_PAGE_SIZE,
 };
 pub use status::LogSegmentStatus;

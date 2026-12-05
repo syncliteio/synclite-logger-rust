@@ -708,7 +708,7 @@ Local-only essentials:
 | `db-path` | Path to the local DB file. |
 | `local-data-stage-directory` | Where the logger writes `.sqllog` segments. |
 | `device-data-root` | Work-dir root for the embedded consolidator. |
-| `log-segment-page-size` | Segment rotation granularity. |
+| `log-segment-page-size` | Optional fixed page size for every segment. If omitted, adaptive sizing starts at 512 B, uses 16 KiB after a segment reaches 100,000 log records, and returns to 512 B after a smaller segment. |
 | `log-segment-shipping-frequency-ms` | Shipper poll interval. |
 | `max-inlined-log-args` | Args inlined before promotion to blob storage. |
 | `skip-restart-recovery` | Skip recovery on cold start (testing only). |
