@@ -6,7 +6,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Top-level facade that wires a SyncLite device, shipper, and archivers from a single config file."
+description = "Embed SyncLite in Rust to capture local SQLite or DuckDB changes and sync them in the background to PostgreSQL, SQLite, or DuckDB."
 include = [
     "src/**/*",
     "build.rs",
