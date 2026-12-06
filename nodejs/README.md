@@ -93,5 +93,16 @@ consumers do not need a separate DuckDB installation. When packing an existing
 Linux addon manually, run the packer on Linux with the same `CARGO_TARGET_DIR`
 used for its build.
 
-Publish the three `@synclite/native-*` packages before publishing
-`synclite@1.2.0`, so its optional dependencies can resolve immediately.
+From this directory, publish all matching native packages and then the main
+package with the guarded release command. It verifies all four tarballs and
+the Cargo library name, runs npm's publish dry-run for each tarball, skips
+versions already on the registry, and publishes the main package last:
+
+```text
+npm run publish:release -- --dry-run
+npm run publish:release
+```
+
+The main package must be published as well as the three `@synclite/native-*`
+packages; consumers install `synclite` and npm resolves the matching native
+optional dependency.
