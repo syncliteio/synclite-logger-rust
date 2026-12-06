@@ -7,7 +7,7 @@
  *   node pack-offline.js win32-x64-msvc → Pack "@synclite/native-win32-x64-msvc" platform pkg
  *
  * Main package mode:
- *   Creates dist/synclite-1.2.0.tgz with optional dependencies on all supported platforms.
+ *   Creates dist/synclite-<version>.tgz with optional dependencies on all supported platforms.
  *   When installed, npm automatically installs the correct platform binary (if available).
  *   The index.js loader tries local .node file first, then falls back to optional dep packages.
  *
@@ -22,10 +22,12 @@ const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
+const sourceManifest = require(path.join(root, 'package.json'));
 fs.mkdirSync(dist, { recursive: true });
 
 const MAIN_PACKAGE_NAME = 'synclite';
-const VERSION = require(path.join(root, 'package.json')).version;
+const VERSION = sourceManifest.version;
+const CARGO_NAME = `synclite_node_${VERSION.replace(/\./g, '_')}`;
 const PLATFORM_PACKAGE_SCOPE = '@synclite';
 const PLATFORM_PACKAGE_NAME = 'native';
 
@@ -112,9 +114,10 @@ function getMainPackageJson() {
   return {
     name: MAIN_PACKAGE_NAME,
     version: VERSION,
-    description: 'Node.js bindings for the SyncLite Rust runtime',
+    description: sourceManifest.description,
     main: 'synclite.js',
     types: 'synclite.d.ts',
+    homepage: sourceManifest.homepage,
     files: [
       'synclite.js',
       'synclite.d.ts',
@@ -123,11 +126,11 @@ function getMainPackageJson() {
       'README.md',
     ],
     scripts: {
-      build: 'napi build --platform --release --cargo-cwd ../crates/logger/bindings-node --cargo-name synclite_node_1_2_0 .',
+      build: `napi build --platform --release --cargo-cwd ../crates/logger/bindings-node --cargo-name ${CARGO_NAME} .`,
       'build:linux:x64':
-        'napi build --platform --release --zig --target x86_64-unknown-linux-gnu --cargo-cwd ../crates/logger/bindings-node --cargo-name synclite_node_1_2_0 .',
+        `napi build --platform --release --zig --target x86_64-unknown-linux-gnu --cargo-cwd ../crates/logger/bindings-node --cargo-name ${CARGO_NAME} .`,
       'build:linux:arm64':
-        'napi build --platform --release --zig --zig-link-only --target aarch64-unknown-linux-gnu --cargo-cwd ../crates/logger/bindings-node --cargo-name synclite_node_1_2_0 .',
+        `napi build --platform --release --zig --zig-link-only --target aarch64-unknown-linux-gnu --cargo-cwd ../crates/logger/bindings-node --cargo-name ${CARGO_NAME} .`,
       'pack:offline': 'node scripts/pack-offline.js',
       'pack:offline:all': 'npm run pack:offline && npm run pack:offline -- win32-x64-msvc && npm run pack:offline -- linux-x64-gnu && npm run pack:offline -- linux-arm64-gnu',
     },
