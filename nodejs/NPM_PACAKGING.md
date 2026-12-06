@@ -2,8 +2,11 @@
 
 This document describes the dual-mode npm packaging system for SyncLite Node.js N-API bindings.
 
-Applications normally consume `synclite@1.2.0` from npm. The main and matching
-native packages must be published before that version can be installed.
+Applications consume `synclite` from npm, which declares matching native
+packages as optional dependencies. Publish all platform packages and the main
+package from the same release. Use the guarded `npm run publish:release`
+command below; it checks all expected tarballs and publishes the main package
+last.
 The [sample guide](../../synclite-code-samples/nodejs/README.md) also retains
 bundled-release testing. Android applications consume the Maven Central AAR
 `io.synclite:synclite-android:1.2.0`, not an Android Node addon.
@@ -17,9 +20,9 @@ Main Package (synclite@1.2.0)
 │
 ├─ Includes: synclite.js, synclite.d.ts, index.js, index.d.ts, README.md
 ├─ Optional Dependencies:
-│  ├─ @synclite/synclite-win32-x64-msvc@1.2.0
-│  ├─ @synclite/synclite-linux-x64-gnu@1.2.0
-│  ├─ @synclite/synclite-linux-arm64-gnu@1.2.0
+│  ├─ @synclite/native-win32-x64-msvc@<version>
+│  ├─ @synclite/native-linux-x64-gnu@<version>
+│  ├─ @synclite/native-linux-arm64-gnu@<version>
 │  └─ ... (10 platforms total)
 │
 └─ Loading Strategy (index.js):
@@ -66,39 +69,34 @@ fail packaging rather than producing an incomplete tarball. Pass the same
 **Single-platform pack:**
 ```bash
 npm run pack:offline -- win32-x64-msvc
-# Creates: dist/synclite-synclite-win32-x64-msvc-1.2.0.tgz
+# Creates: dist/synclite-native-win32-x64-msvc-<version>.tgz
 ```
 
 **All supported platforms + main package (Linux, with all build outputs in one Cargo target tree):**
 ```bash
 npm run pack:offline:all
 # Creates:
-#   dist/synclite-1.2.0.tgz                    (main)
-#   dist/synclite-synclite-win32-x64-msvc-1.2.0.tgz
-#   dist/synclite-synclite-linux-x64-gnu-1.2.0.tgz
-#   dist/synclite-synclite-linux-arm64-gnu-1.2.0.tgz
-#   dist/synclite-synclite-darwin-universal-1.2.0.tgz
-#   ... (all platforms defined in pack-offline.js)
+#   dist/synclite-<version>.tgz                    (main)
+#   dist/synclite-native-win32-x64-msvc-<version>.tgz
+#   dist/synclite-native-linux-x64-gnu-<version>.tgz
+#   dist/synclite-native-linux-arm64-gnu-<version>.tgz
 ```
 
 ### 3. Publish to npm
 
-**Publish main package:**
+Build every platform artifact first, then run the release preflight and publish:
+
 ```bash
-npm publish dist/synclite-1.2.0.tgz
+npm run publish:release -- --dry-run
+npm run publish:release
 ```
 
-**Publish platform-specific packages:**
-```bash
-npm publish dist/synclite-synclite-win32-x64-msvc-1.2.0.tgz
-npm publish dist/synclite-synclite-linux-x64-gnu-1.2.0.tgz
-npm publish dist/synclite-synclite-linux-arm64-gnu-1.2.0.tgz
-# ... etc
-```
-
-All platform packages are published with the **@synclite** scope, allowing:
-- Main package namespace: `synclite@1.2.0` (no scope)
-- Platform packages: `@synclite/synclite-win32-x64-msvc@1.2.0` (scoped)
+The command verifies all native and main tarballs and their package metadata,
+uses `npm publish --dry-run` for each, skips versions already published, and
+publishes native packages before the main package. This ordering ensures the
+main package's optional dependencies can resolve as soon as it is published.
+Tarball names are `synclite-native-<platform>-<version>.tgz`; their package
+names are `@synclite/native-<platform>`.
 
 ## Installation & Usage
 
@@ -111,7 +109,7 @@ npm install synclite@1.2.0
 **What happens:**
 1. npm installs `synclite@1.2.0` (main package)
 2. npm checks `optionalDependencies` against the current platform
-3. If a match exists, npm automatically installs `@synclite/synclite-{your-platform}@1.2.0`
+3. If a match exists, npm automatically installs `@synclite/native-{your-platform}@<version>`
 4. At runtime, `index.js` tries to load the local platform-specific `.node` file first
 5. Falls back to loading the optional dependency package if no local file found
 
@@ -125,29 +123,13 @@ const synclite = require('synclite');
 
 For environments where optional dependencies don't work (e.g., monorepos, custom CI):
 
-**Ship the main tarball with all .node files:**
-```bash
-tar -tzf dist/synclite-1.2.0.tgz | grep "\.node"
-# Extracts all platform binaries:
-# index.win32-x64-msvc.node
-# index.linux-x64-gnu.node
-# index.linux-arm64-gnu.node
-# ... (all platforms)
-```
-
-**Consumer can:**
-1. Use one tarball across all platforms
-2. `npm install file:../dist/synclite-1.2.0.tgz`
-3. `index.js` auto-selects the correct `.node` file at runtime based on platform/arch
-
-**Or distribute platform-specific tarballs separately:**
-- Dev team publishes `dist/synclite-synclite-{platform}-1.2.0.tgz` to internal artifact store
-- CI/Deployment automatically pulls the matching tarball
-- Example: Linux x64 Docker container pulls `synclite-synclite-linux-x64-gnu-1.2.0.tgz`
+The main tarball contains the JavaScript loader and type declarations. Native
+addons are separate tarballs and must be installed alongside it when using an
+internal artifact store. Keep the main and native package versions aligned.
 
 ## File Structure
 
-### Main package (`synclite-1.2.0.tgz`)
+### Main package (`synclite-<version>.tgz`)
 ```
 synclite-1.2.0/
 ├── package.json                    (lists optionalDependencies)
@@ -158,10 +140,10 @@ synclite-1.2.0/
 └── README.md
 ```
 
-### Platform-specific package (`synclite-synclite-win32-x64-msvc-1.2.0.tgz`)
+### Platform-specific package (`synclite-native-win32-x64-msvc-<version>.tgz`)
 ```
-synclite-synclite-win32-x64-msvc-1.2.0/
-├── package.json                    (@synclite/synclite-win32-x64-msvc)
+synclite-native-win32-x64-msvc-<version>/
+├── package.json                    (@synclite/native-win32-x64-msvc)
 ├── index.js                        (Same loader as main package)
 ├── index.d.ts
 ├── index.win32-x64-msvc.node       (Single platform)
@@ -284,7 +266,7 @@ npm skips optional dependencies if they:
 
 Manually install a specific platform package:
 ```bash
-npm install @synclite/synclite-linux-x64-gnu@1.2.0
+npm install @synclite/native-linux-x64-gnu@<version>
 ```
 
 ### Cross-platform tarball usage
@@ -316,44 +298,10 @@ node -e "const {initialize} = require('synclite'); console.log('✓ Loaded succe
 
 ### CI/CD Integration
 
-Example GitHub Actions workflow:
-
-```yaml
-build-matrixed:
-  runs-on: ${{ matrix.os }}
-  strategy:
-    matrix:
-      include:
-        - os: windows-latest
-          platform: win32-x64-msvc
-        - os: ubuntu-latest
-          platform: linux-x64-gnu
-        - os: ubuntu-24.04-arm
-          platform: linux-arm64-gnu
-  steps:
-    - uses: actions/checkout@v3
-    - uses: actions/setup-node@v3
-      with:
-        node-version: 18
-    - run: |
-        cd synclite-logger-rust/nodejs
-        npm install
-        npm run build
-        npm run pack:offline
-    - uses: actions/upload-artifact@v3
-      with:
-        name: packages-${{ matrix.os }}
-        path: synclite-logger-rust/nodejs/dist/*.tgz
-
-publish:
-  needs: build-matrixed
-  runs-on: ubuntu-latest
-  steps:
-    - uses: actions/download-artifact@v3
-    - run: |
-        npm publish dist/synclite-1.2.0.tgz --access public
-        npm publish dist/synclite-synclite-*.tgz --access public
-```
+No npm publishing workflow is configured in this repository. A release must
+build and collect all platform artifacts, then run `npm run publish:release`
+from this directory. The script preflights the complete set and publishes the
+main package only after the native packages are available.
 
 ## References
 
