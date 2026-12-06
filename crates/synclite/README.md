@@ -1,44 +1,67 @@
-# synclite-rs
+# SyncLite for Rust
 
-`synclite-rs` is the top-level Rust facade for SyncLite.
+**Add background data synchronization to a Rust application without adding a separate service.** SyncLite gives your app a local SQLite or DuckDB database, captures committed changes, and applies them to a destination such as PostgreSQL, SQLite, or DuckDB.
 
-## Configuration Changes
+The `synclite-rs` crate includes the logger, durable change capture, background shipper, and embedded consolidator. Your application keeps working against its local database while synchronization runs in the background. No JVM or sidecar process is required.
 
-Repeated `initialize` calls validate configuration against the running device
-worker. Device and destination identity, storage/checkpoint paths, sync mode,
-table/value/type mappings, and schema/trigger semantics require explicit
-reinitialization rather than live replacement. Conflicts identify the setting
-without printing its value.
+## Install
 
-Tracing, retry policy, timeouts, batch sizes, polling, cleanup/error-handling
-policy, object-initialization policy, predicate optimization, and separately supplied destination credentials
-can change on a reused worker. Updates are queued and take effect between
-processing operations, not in the middle of a transaction. PostgreSQL connection
-strings may change credentials and nonrouting parameters such as TLS settings,
-application names, and timeouts. Host/address, port, effective database, and
-schema-affecting session options remain protected. SQLite/DuckDB destination
-file targets remain protected as well.
+```toml
+[dependencies]
+synclite = { package = "synclite-rs", version = "1" }
+```
 
-Successful initialization persists destination/runtime settings and the stage
-directory for later path-only connection opens. A rejected invariant change does
-not replace the saved destination snapshot.
-An active snapshot keeps its starting initialization policy until completion.
-The one-shot reinitialize override never replaces the saved configured policy.
+The crate is imported as `synclite` in Rust code.
 
-## Upgrading From 1.1.0
+## Quick Start
 
-Stop the old application process before starting 1.2.0. Keep the existing source
-database, device metadata, stage/work directories, and destination configuration.
-A version upgrade alone does not require device reinitialization or deletion of
-checkpoints. The ownership registry is process-local and does not survive the
-old process; 1.1.0 metadata keys remain readable by 1.2.0.
+This example syncs a local SQLite device to PostgreSQL. Create the `syncdb` database and `syncschema` schema first; replace the sample connection string with your PostgreSQL credentials:
 
-The legacy-metadata regression covers SQLite and DuckDB sources in both
-CONSOLIDATION and REPLICATION modes against a SQLite destination. It checks
-preserved identity and existing data, non-default initialization policy, new writes, repeated opens, and worker
-restart without a second snapshot. This is not a full test using released
-1.1.0 producer binaries or a live PostgreSQL destination.
+```rust
+use synclite::rusqlite::Connection;
+use synclite::{
+    DestinationOptions, DeviceType, DstSyncMode, DstType, Result, SyncLiteOptions, Value,
+};
 
-For full documentation, examples, and setup instructions, see the repository README:
+fn main() -> Result<()> {
+    let db_path = "orders.db";
 
-https://github.com/syncliteio/synclite-logger-rust#readme
+    synclite::initialize(
+        DeviceType::SQLITE,
+        "ordersdevice",
+        db_path,
+        Some(DestinationOptions {
+            dst_type: DstType::Postgres,
+            dst_connection_string:
+                "postgresql://postgres:postgres@localhost:5432/syncdb".into(),
+            dst_database: Some("syncdb".into()),
+            dst_schema: Some("syncschema".into()),
+            dst_sync_mode: DstSyncMode::Consolidation,
+        }),
+        SyncLiteOptions::default(),
+    )?;
+
+    let mut conn = Connection::open(db_path)?;
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, item TEXT)",
+        &[],
+    )?;
+    conn.execute(
+        "INSERT INTO orders(id, item) VALUES(?, ?)",
+        &[Value::Int(1), Value::Text("notebook".into())],
+    )?;
+    conn.commit()?;
+    conn.flush()?;
+    synclite::await_sync(db_path, std::time::Duration::from_secs(30))?;
+    conn.close()?;
+    Ok(())
+}
+```
+
+SyncLite also supports SQLite and DuckDB destinations, fan-out to multiple destinations, and configurable sync modes.
+
+## Learn More
+
+- [Rust SDK guide, capabilities, and configuration](https://github.com/syncliteio/synclite-logger-rust#readme)
+- [Runnable Rust examples](https://github.com/syncliteio/synclite-logger-rust/tree/main/crates/synclite/examples)
+- [SyncLite platform documentation](https://github.com/syncliteio/SyncLite)
