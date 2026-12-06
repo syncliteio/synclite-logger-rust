@@ -1,28 +1,26 @@
-# SyncLite Node.js SDK
+# SyncLite for Node.js
 
-`synclite` embeds the SyncLite Rust runtime through Node-API. The published
-package is a small JavaScript loader; npm resolves one matching native optional
-dependency automatically:
+**Make a local SQLite or DuckDB database sync changes to another database in the background, from your Node.js app.** SyncLite captures committed writes, ships them asynchronously, and applies them to PostgreSQL, SQLite, or DuckDB. The runtime is embedded in the npm package; there is no JVM, sidecar, or separate SyncLite service to deploy.
+
+Install the JavaScript package and let npm choose the matching native runtime:
 
 - `@synclite/native-win32-x64-msvc`
 - `@synclite/native-linux-x64-gnu`
 - `@synclite/native-linux-arm64-gnu`
 
-## Consumers
+## Install
 
 Install from npm:
 
 ```text
-npm install synclite@1.2.0
+npm install synclite
 ```
 
 No Rust toolchain or native rebuild is required on a supported platform.
 
-## Initialization
+## Quick Start
 
-Use `initialize(options)` for both single and multiple destinations. Supply
-`destination` for one target or a non-empty ordered `destinations` array for
-fan-out; the two properties are mutually exclusive:
+This example syncs a local SQLite device to PostgreSQL. Create the `syncdb` database and `syncschema` schema first; replace the sample connection string with your PostgreSQL credentials:
 
 ```js
 const synclite = require('synclite');
@@ -31,27 +29,40 @@ synclite.initialize({
 	device_type: 'SQLITE',
 	device_name: 'ordersdevice',
 	db_path: 'orders.db',
-	destinations: [
-		// Destination 1
-		{
-			dst_type: 'POSTGRES',
-			dst_connection_string: 'postgresql://user:pw@localhost:5432/syncdb',
-			dst_database: 'syncdb',
-			dst_schema: 'public',
-		},
-		// Destination 2
-		{
-			dst_type: 'SQLITE',
-			dst_connection_string: 'orders-destination-2.db',
-		},
-	],
+	destination: {
+		dst_type: 'POSTGRES',
+		dst_connection_string: 'postgresql://postgres:postgres@localhost:5432/syncdb',
+		dst_database: 'syncdb',
+		dst_schema: 'syncschema',
+		dst_sync_mode: 'CONSOLIDATION',
+	},
 });
+
+const db = synclite.SqliteConnection.open('orders.db');
+db.execute('CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, item TEXT)');
+db.execute('INSERT INTO orders(id, item) VALUES(?, ?)', [1, 'notebook']);
+db.commit();
+db.flush();
+synclite.awaitSync('orders.db', 30);
+db.close();
 ```
 
-Array order defines stable one-based destination indexes. SyncLite validates
-the whole array first and initializes destinations sequentially. If a later
-destination cannot start, workers already started by that call are stopped
-before the initialization error is returned.
+Use an ordered `destinations` array to fan out to
+multiple targets; the two forms are mutually exclusive.
+
+The local database remains your application's read/write path. SyncLite
+captures committed changes and applies them asynchronously, preserving the
+application's ability to keep working while a destination is temporarily
+unavailable.
+
+## Platform Package
+
+The main npm package is a JavaScript loader. npm resolves the matching native
+optional dependency for supported platforms:
+
+- `@synclite/native-win32-x64-msvc`
+- `@synclite/native-linux-x64-gnu`
+- `@synclite/native-linux-arm64-gnu`
 
 For an extracted SyncLite platform/runtime release, run the platform-detecting
 installer from `sample-apps/nodejs/` instead:
@@ -60,8 +71,8 @@ installer from `sample-apps/nodejs/` instead:
 node install-synclite.js
 ```
 
-It installs `lib/nodejs/synclite-1.2.0.tgz` and the matching
-`lib/nodejs/synclite-native-<platform>-1.2.0.tgz` without accessing an npm
+It installs `lib/nodejs/synclite-<version>.tgz` and the matching
+`lib/nodejs/synclite-native-<platform>-<version>.tgz` without accessing an npm
 registry.
 
 ## Maintainers
