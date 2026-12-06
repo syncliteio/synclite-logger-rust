@@ -25,7 +25,7 @@ const dist = path.join(root, 'dist');
 fs.mkdirSync(dist, { recursive: true });
 
 const MAIN_PACKAGE_NAME = 'synclite';
-const VERSION = '1.2.0';
+const VERSION = require(path.join(root, 'package.json')).version;
 const PLATFORM_PACKAGE_SCOPE = '@synclite';
 const PLATFORM_PACKAGE_NAME = 'native';
 
