@@ -1,6 +1,10 @@
-# synclite-logger (Python)
+# SyncLite for Python
 
-PyO3 bindings over the SyncLite Rust runtime. The package offers two layers:
+**Keep writing to a local SQLite or DuckDB database while SyncLite sends committed changes to your destination in the background.** The Python package embeds the Rust runtime: change capture, durable staging, shipping, and consolidation run without a JVM or a separate SyncLite service.
+
+Install the prebuilt package with `pip install synclite`. Use the direct Python API, a PEP 249 DB-API 2.0 interface, or optional SQLAlchemy dialects. PostgreSQL, SQLite, and DuckDB destinations are supported.
+
+The package offers two API layers:
 
 - The basic API mirrors the Rust wrapper crate 1:1 — `Connection`,
   `Statement`, `DuckDBConnection`, `DuckDBStatement`, plus module-level
@@ -37,15 +41,15 @@ matching the user's OS/arch. The full set is:
 | Windows x64 | `win_amd64` | host build (`delvewheel` repair) |
 | Linux x86_64 | `manylinux_2_28_x86_64` | Linux/WSL build (`patchelf`/auditwheel) |
 | Linux aarch64 | `manylinux_2_28_aarch64` | Linux/WSL build (`patchelf`/auditwheel) |
-| macOS x86_64 / arm64 | `macosx_*` | macOS runner (`delocate` repair) |
+| macOS x86_64 / arm64 | Not currently published | A macOS release runner and `delocate` workflow are not configured yet |
 
 The repository build produces the **host** wheel automatically. The
 **Linux `manylinux` wheels** require bundling `libduckdb.so` + RPATH-patching
 via [`patchelf`](https://github.com/NixOS/patchelf) (POSIX-only, no Windows
 binary), so on Windows the Maven build dispatches them into **WSL** — see
-`GETTING_STARTED.md` → "Building Linux Python wheels". The complete
-cross-platform set (including macOS) is produced by CI
-(`.github/workflows/python-wheels.yml`).
+`GETTING_STARTED.md` → "Building Linux Python wheels". Current PyPI releases
+provide Windows x64, Linux x86_64, and Linux aarch64 wheels. macOS wheels are
+not published yet; they require a macOS release runner and `delocate` repair.
 
 ## Quickstart
 
@@ -58,9 +62,9 @@ sl.initialize(
     db_path="myapp.db",
     destination=sl.DestinationOptions(
         dst_type="POSTGRES",
-        dst_connection_string="postgresql://user:pw@localhost:5432/syncdb",
+        dst_connection_string="postgresql://postgres:postgres@localhost:5432/syncdb",
         dst_database="syncdb",
-        dst_schema="public",
+        dst_schema="syncschema",
     ),
 )
 
@@ -149,10 +153,9 @@ DB-API behavior and backend notes:
 Install the optional dialect dependencies with `pip install "synclite[sqlalchemy]"`
 for SQLite or `pip install "synclite[sqlalchemy-duckdb]"` for DuckDB.
 Initialize the SyncLite device and its destination *before* creating an
-SQLAlchemy engine (see the [core](../../synclite-code-samples/python/core/synclite_rusqlite_postgres.py),
-[DB-API](../../synclite-code-samples/python/dbapi/synclite_dbapi_postgres.py), and
-[SQLAlchemy](../../synclite-code-samples/python/sqlalchemy/synclite_sqlalchemy_postgres.py)
-samples):
+SQLAlchemy engine (see the [core](https://github.com/syncliteio/SyncLite/blob/main/synclite-code-samples/python/core/synclite_rusqlite_postgres.py),
+[DB-API](https://github.com/syncliteio/SyncLite/blob/main/synclite-code-samples/python/dbapi/synclite_dbapi_postgres.py), and
+[SQLAlchemy](https://github.com/syncliteio/SyncLite/blob/main/synclite-code-samples/python/sqlalchemy/synclite_sqlalchemy_postgres.py) samples):
 
 ```python
 import synclite as sl
