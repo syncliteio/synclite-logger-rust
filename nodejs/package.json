@@ -1,7 +1,7 @@
 {
   "name": "synclite",
   "version": "1.2.0",
-  "description": "Node.js bindings for the SyncLite Rust runtime",
+  "description": "Embed SyncLite in Node.js to capture local SQLite or DuckDB changes and sync them in the background to PostgreSQL, SQLite, or DuckDB.",
   "main": "synclite.js",
   "types": "synclite.d.ts",
   "napi": {
@@ -29,6 +29,7 @@
     "url": "https://github.com/syncliteio/SyncLite.git",
     "directory": "synclite-logger-rust/nodejs"
   },
+  "homepage": "https://www.synclite.io",
   "keywords": [
     "synclite",
     "database",
