@@ -21,7 +21,8 @@
     "build:linux:x64": "napi build --platform --release --zig --target x86_64-unknown-linux-gnu --cargo-cwd ../crates/logger/bindings-node --cargo-name synclite_node_1_2_0 . && node scripts/verify-loader-scope.js",
     "build:linux:arm64": "napi build --platform --release --zig --zig-link-only --target aarch64-unknown-linux-gnu --cargo-cwd ../crates/logger/bindings-node --cargo-name synclite_node_1_2_0 . && node scripts/verify-loader-scope.js",
     "pack:offline": "node scripts/pack-offline.js",
-    "pack:offline:all": "npm run pack:offline && npm run pack:offline -- win32-x64-msvc && npm run pack:offline -- linux-x64-gnu && npm run pack:offline -- linux-arm64-gnu"
+    "pack:offline:all": "npm run pack:offline && npm run pack:offline -- win32-x64-msvc && npm run pack:offline -- linux-x64-gnu && npm run pack:offline -- linux-arm64-gnu",
+    "publish:release": "node scripts/publish-release.js"
   },
   "repository": {
     "type": "git",
