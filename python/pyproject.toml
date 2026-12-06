@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "synclite"
 version = "1.2.0"
-description = "Python bindings for the SyncLite Rust runtime (logger + embedded consolidator)"
+description = "Embed SyncLite in Python to capture local SQLite or DuckDB changes and sync them in the background to PostgreSQL, SQLite, or DuckDB."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 authors = [{ name = "SyncLite contributors" }]
@@ -27,7 +27,9 @@ test = ["pytest>=7", "SQLAlchemy>=2.0,<3", "duckdb-engine>=0.17,<0.18"]
 
 [project.urls]
 Homepage = "https://www.synclite.io"
-Repository = "https://github.com/synclite/synclite"
+Repository = "https://github.com/syncliteio/synclite-logger-rust"
+Documentation = "https://github.com/syncliteio/synclite-logger-rust#readme"
+Examples = "https://github.com/syncliteio/synclite-logger-rust/tree/main/samples/python"
 
 [tool.maturin]
 manifest-path = "../crates/logger/bindings-python/Cargo.toml"
